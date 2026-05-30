@@ -1,0 +1,93 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Global Safety Net: Default Deny All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    // Global Authentication and Verification Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    
+    // Checks if the user is authenticated as Khushank or Isha
+    function isCouple() {
+      return isVerified() && (
+        request.auth.token.email.lower() == "khushankys@gmail.com" || 
+        request.auth.token.email.lower().matches(".*isha.*") ||
+        request.auth.token.email.lower().matches(".*khushank.*") ||
+        request.auth.token.email.lower() == "isha@gmail.com" ||
+        request.auth.token.email.lower() == "isha.love.khushank@gmail.com" ||
+        exists(/databases/$(database)/documents/partner_emails/$(request.auth.token.email))
+      );
+    }
+    
+    function isUser(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // 1. Users collection
+    match /users/{userId} {
+      allow read: if isCouple();
+      allow create, update: if isUser(userId) && isCouple();
+    }
+    
+    // 2. Miss logs collection
+    match /miss_logs/{logId} {
+      allow read, list: if isCouple();
+      allow create: if isCouple() && request.resource.data.senderUid == request.auth.uid;
+      allow delete: if isCouple() && resource.data.senderUid == request.auth.uid;
+    }
+    
+    // 3. Music Recommendations
+    match /music_recommendations/{recId} {
+      allow read, list: if isCouple();
+      allow create: if isCouple() && request.resource.data.senderUid == request.auth.uid;
+      allow delete: if isCouple() && resource.data.senderUid == request.auth.uid;
+    }
+    
+    // 4. Reels
+    match /reels/{reelId} {
+      allow read, list: if isCouple();
+      allow create: if isCouple() && request.resource.data.senderUid == request.auth.uid;
+      allow delete: if isCouple() && resource.data.senderUid == request.auth.uid;
+    }
+    
+    // 5. Notes
+    match /notes/{noteId} {
+      allow read, list: if isCouple();
+      allow create: if isCouple() && request.resource.data.senderUid == request.auth.uid;
+      allow update, delete: if isCouple();
+    }
+    
+    // 6. Memories
+    match /memories/{memoryId} {
+      allow read, list: if isCouple();
+      allow create: if isCouple() && request.resource.data.senderUid == request.auth.uid;
+      allow delete: if isCouple() && resource.data.senderUid == request.auth.uid;
+    }
+    
+    // 7. Hug events
+    match /hugs/{hugId} {
+      allow read, list: if isCouple();
+      allow create: if isCouple() && request.resource.data.senderUid == request.auth.uid;
+      allow delete: if isCouple() && resource.data.senderUid == request.auth.uid;
+    }
+    
+    // 8. Custom partner emails list mapping
+    match /partner_emails/{emailId} {
+      allow read: if isVerified();
+      allow write: if isVerified();
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Khushank ❤️ Isha",
+  "description": "Private premium mobile-first relationship dashboard for Khushank and Isha.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
