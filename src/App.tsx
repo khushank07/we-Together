@@ -57,6 +57,8 @@ export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [domainError, setDomainError] = useState<boolean>(false);
+  const [copiedDomain, setCopiedDomain] = useState<boolean>(false);
 
   // Firestore Live States
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
@@ -295,13 +297,29 @@ export default function App() {
   const handleGoogleSignIn = async () => {
     setAuthLoading(true);
     setAuthError(null);
+    setDomainError(false);
     const provider = new GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
     try {
       await signInWithPopup(auth, provider);
     } catch (err: any) {
-      console.error(err);
-      setAuthError('Authentication failed. Please use Google Login.');
+      console.error('Sign-in Error Details:', err);
+      const isDomainIssue = 
+        err?.code === 'auth/unauthorized-domain' || 
+        String(err?.message || '').toLowerCase().includes('unauthorized-domain') ||
+        String(err?.message || '').toLowerCase().includes('authorized domain') ||
+        String(err || '').toLowerCase().includes('unauthorized-domain');
+      
+      if (isDomainIssue) {
+        setDomainError(true);
+        setAuthError('Domain Authorization Needed: Vercel must be authorized in your Firebase console.');
+      } else if (err?.code === 'auth/popup-blocked') {
+        setAuthError('Popup Blocked: Please allow popups for this website in your browser settings to log in.');
+      } else if (err?.code === 'auth/cancelled-popup-request') {
+        setAuthError('Sign-in was closed before completion. Please try again.');
+      } else {
+        setAuthError(err?.message || 'Authentication failed. Please use Google Login.');
+      }
     } finally {
       setAuthLoading(false);
     }
@@ -834,25 +852,25 @@ export default function App() {
             </p>
           </div>
         ) : !firebaseUser ? (
-          <div className="flex-1 flex flex-col justify-between p-6 pt-24 text-center">
-            <div className="my-auto space-y-6">
-              <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-pink-500 to-rose-400 flex items-center justify-center text-5xl shadow-lg border-2 border-white mx-auto animate-pulse">
+          <div className="flex-1 flex flex-col justify-between p-6 pt-24 text-center overflow-y-auto scrollbar-none">
+            <div className="my-auto space-y-5 py-4">
+              <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-pink-500 to-rose-400 flex items-center justify-center text-4xl shadow-md border-2 border-white mx-auto animate-pulse">
                 ❤️
               </div>
-              <div className="space-y-2">
+              <div className="space-y-1">
                 <h1 className="font-sans text-3xl font-black text-rose-600 drop-shadow-xs">
                   We Together
                 </h1>
-                <p className="text-xs font-bold text-slate-500 uppercase tracking-widest.5">
+                <p className="text-[10px] font-black text-slate-500 uppercase tracking-wider">
                   Khushank & Isha
                 </p>
-                <p className="text-xs text-slate-400 leading-normal max-w-[240px] mx-auto font-medium">
+                <p className="text-[11px] text-slate-400 leading-normal max-w-[240px] mx-auto font-medium">
                   "Connected even when apart."
                 </p>
               </div>
 
               {authError && (
-                <div className="p-3 bg-rose-50 border border-rose-100 rounded-2xl text-xs text-rose-500 font-bold leading-normal">
+                <div className="p-3.5 bg-rose-50 border border-rose-100 rounded-2xl text-[11px] text-rose-500 font-bold leading-relaxed shadow-xs">
                   {authError}
                 </div>
               )}
@@ -870,6 +888,56 @@ export default function App() {
                 </svg>
                 Google Login
               </button>
+
+              <button
+                onClick={() => setDomainError(!domainError)}
+                className="text-[10px] text-slate-400 hover:text-rose-500 transition-colors font-bold uppercase tracking-widest cursor-pointer py-1.5 block mx-auto"
+              >
+                {domainError ? 'Hide help ✕' : 'Domain Setup Guide ⚙️'}
+              </button>
+
+              {domainError && (
+                <div className="mt-3 p-4 bg-slate-50 border border-slate-200/80 rounded-3xl text-left text-xs text-slate-700 space-y-3.5 shadow-inner">
+                  <div className="flex items-center gap-1.5 font-bold text-rose-500">
+                    <span>⚡</span>
+                    <span>Google Login Setup on Vercel:</span>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    Firebase secures logins by whitelisting your domains. Copy this domain and paste it into your Firebase Authentication settings to fix!
+                  </p>
+                  
+                  <div className="bg-white/90 p-2.5 rounded-2xl border border-slate-100 flex flex-col gap-1.5 shadow-xs">
+                    <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">1. Copy your Vercel Domain</span>
+                    <div className="flex items-center justify-between gap-1.5 bg-slate-50 p-2 rounded-xl border border-slate-100 font-mono text-[9.5px] select-all break-all text-slate-800">
+                      <span>{window.location.hostname}</span>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(window.location.hostname);
+                          setCopiedDomain(true);
+                          setTimeout(() => setCopiedDomain(false), 2000);
+                        }}
+                        className="px-2 py-1 bg-rose-500 hover:bg-rose-600 text-white font-sans font-bold text-[8.5px] uppercase tracking-wider rounded-lg shrink-0 transition-colors cursor-pointer"
+                      >
+                        {copiedDomain ? 'Copied! ✅' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 leading-normal text-[10.5px] text-slate-600 pl-1">
+                    <p><strong>2. Whitelist in Firebase Console:</strong></p>
+                    <ul className="list-decimal list-inside space-y-1.5 pl-0.5 text-[11px]">
+                      <li>Open <a href="https://console.firebase.google.com/" target="_blank" rel="noopener noreferrer" className="text-pink-500 hover:underline font-bold">Firebase Console</a></li>
+                      <li>Go to <strong>Authentication</strong> &rarr; <strong>Settings</strong> tab</li>
+                      <li>Click <strong>Authorized domains</strong> on the sidebar menu</li>
+                      <li>Click <strong>Add domain</strong>, paste your copied domain and click Save!</li>
+                    </ul>
+                  </div>
+
+                  <div className="bg-rose-50 p-2.5 rounded-2xl text-[9px] text-rose-600 border border-rose-100/50 leading-relaxed font-semibold">
+                    🎉 It takes just 15 seconds! Reload this page after adding it to log in perfectly!
+                  </div>
+                </div>
+              )}
             </div>
             
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-2">
