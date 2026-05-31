@@ -64,9 +64,22 @@ export interface HugEvent {
 
 export enum TabType {
   HOME = 'home',
+  CHAT = 'chat',
   MISSES = 'misses',
   DISTANCE = 'distance',
   MUSIC = 'music',
   NOTES = 'notes',
+  ALBUM = 'album',
   PROFILE = 'profile',
 }
+
+export interface ChatMessage {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  senderPhoto: string;
+  text: string;
+  timestamp: number;
+  readAt?: number;
+}
+

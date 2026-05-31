@@ -14,6 +14,7 @@ import {
   Video,
   Clock,
   Compass,
+  MessageCircle,
 } from 'lucide-react';
 import {
   collection,
@@ -39,7 +40,7 @@ import {
 
 // Core imports
 import { db, auth, handleFirestoreError, OperationType } from './firebase';
-import { UserProfile, MissLog, MusicRecommendation, Reel, StickyNote as StickyNoteType, Memory, TabType, HugEvent } from './types';
+import { UserProfile, MissLog, MusicRecommendation, Reel, StickyNote as StickyNoteType, Memory, TabType, HugEvent, ChatMessage } from './types';
 
 // Parts imports
 import HomeDashboard from './components/HomeDashboard';
@@ -52,6 +53,7 @@ import ReelsSection from './components/ReelsSection';
 import AchievementsSection from './components/AchievementsSection';
 import TimelineSection from './components/TimelineSection';
 import HugOverlay from './components/HugOverlay';
+import MessengerSection from './components/MessengerSection';
 
 export default function App() {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
@@ -68,6 +70,7 @@ export default function App() {
   const [musicRecommendations, setMusicRecommendations] = useState<MusicRecommendation[]>([]);
   const [reels, setReels] = useState<Reel[]>([]);
   const [memories, setMemories] = useState<Memory[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
 
   // Subdivided sections inside profile tab
   const [profileSubTab, setProfileSubTab] = useState<'settings' | 'memories' | 'reels' | 'achievements' | 'timeline'>('settings');
@@ -281,6 +284,15 @@ export default function App() {
       (error) => handleFirestoreError(error, OperationType.GET, 'hugs')
     );
 
+    // 9. Listen to Live Chat Messages
+    const unChats = onSnapshot(
+      query(collection(db, 'chats'), orderBy('timestamp', 'asc'), limit(150)),
+      (snap) => {
+        setChatMessages(snap.docs.map((doc) => doc.data() as ChatMessage));
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'chats')
+    );
+
     return () => {
       unUserProfile();
       unPartnerProfile();
@@ -290,6 +302,7 @@ export default function App() {
       unReels();
       unMemories();
       unHugs();
+      unChats();
     };
   }, [firebaseUser]);
 
@@ -548,6 +561,41 @@ export default function App() {
     }
   };
 
+  // Action: Send Real-Time Messenger chat message
+  const handleSendChatMessage = async (text: string) => {
+    if (!firebaseUser || !userProfile) return;
+    const msgId = doc(collection(db, 'chats')).id;
+    const path = `chats/${msgId}`;
+    try {
+      await setDoc(doc(db, 'chats', msgId), {
+        id: msgId,
+        senderUid: firebaseUser.uid,
+        senderName: userProfile.name,
+        senderPhoto: userProfile.photoURL || '',
+        text,
+        timestamp: Date.now(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
+  // Action: Mark specific messages as read/seen
+  const handleMarkMessagesAsRead = async (messageIds: string[]) => {
+    if (!firebaseUser) return;
+    try {
+      const updates = messageIds.map((msgId) => {
+        return updateDoc(doc(db, 'chats', msgId), {
+          readAt: Date.now(),
+        });
+      });
+      await Promise.all(updates);
+    } catch (error) {
+      console.error('Failed to mark messages as read:', error);
+    }
+  };
+
+
   // Navigations switcher rendering
   const renderTabContent = () => {
     switch (activeTab) {
@@ -599,6 +647,26 @@ export default function App() {
             notes={notes}
             onAddNote={handleAddNote}
             onDeleteNote={handleDeleteNote}
+          />
+        );
+      case TabType.ALBUM:
+        return (
+          <MemoriesSection
+            user={userProfile}
+            partner={partnerProfile}
+            memories={memories}
+            onAddMemory={handleAddMemory}
+            onDeleteMemory={handleDeleteMemory}
+          />
+        );
+      case TabType.CHAT:
+        return (
+          <MessengerSection
+            user={userProfile}
+            partner={partnerProfile}
+            messages={chatMessages}
+            onSendMessage={handleSendChatMessage}
+            onMarkAsRead={handleMarkMessagesAsRead}
           />
         );
       case TabType.PROFILE:
@@ -963,72 +1031,96 @@ export default function App() {
             </div>
 
             {/* BOTTOM NAV BAR */}
-            <div className="absolute bottom-0 inset-x-0 h-18 bg-white/60 backdrop-blur-lg border-t border-white/50 flex justify-around items-center px-4 rounded-b-[55px] z-30 select-none pb-2">
+            <div className="absolute bottom-0 inset-x-0 h-18 bg-white/70 backdrop-blur-lg border-t border-white/50 flex overflow-x-auto scrollbar-none items-center px-5 rounded-b-[55px] z-30 select-none pb-2 gap-2 justify-start md:justify-around">
               
               {/* Home */}
               <button
                 onClick={() => setActiveTab(TabType.HOME)}
-                className={`flex flex-col items-center justify-center p-2.5 transition-transform ${
-                  activeTab === TabType.HOME ? 'text-pink-500 scale-110' : 'text-slate-400 hover:text-slate-500'
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform ${
+                  activeTab === TabType.HOME ? 'text-pink-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
                 } cursor-pointer`}
               >
-                <Home className={`w-5 h-5 ${activeTab === TabType.HOME ? 'fill-pink-200/50' : ''}`} />
-                <span className="text-[9px] font-bold mt-1">Home</span>
-              </button>
-
-              {/* Misses */}
-              <button
-                onClick={() => setActiveTab(TabType.MISSES)}
-                className={`flex flex-col items-center justify-center p-2.5 transition-transform ${
-                  activeTab === TabType.MISSES ? 'text-rose-500 scale-110' : 'text-slate-400 hover:text-slate-500'
-                } cursor-pointer`}
-              >
-                <Heart className={`w-5 h-5 ${activeTab === TabType.MISSES ? 'fill-rose-200/50' : ''}`} />
-                <span className="text-[9px] font-bold mt-1">Misses</span>
+                <Home className={`w-4.5 h-4.5 ${activeTab === TabType.HOME ? 'fill-pink-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Home</span>
               </button>
 
               {/* Distance */}
               <button
                 onClick={() => setActiveTab(TabType.DISTANCE)}
-                className={`flex flex-col items-center justify-center p-2.5 transition-transform ${
-                  activeTab === TabType.DISTANCE ? 'text-indigo-500 scale-110' : 'text-slate-400 hover:text-slate-500'
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform ${
+                  activeTab === TabType.DISTANCE ? 'text-indigo-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
                 } cursor-pointer`}
               >
-                <MapPin className={`w-5 h-5 ${activeTab === TabType.DISTANCE ? 'fill-indigo-200/50' : ''}`} />
-                <span className="text-[9px] font-bold mt-1">Distance</span>
+                <MapPin className={`w-4.5 h-4.5 ${activeTab === TabType.DISTANCE ? 'fill-indigo-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Radar</span>
               </button>
 
-              {/* Music */}
+              {/* Album (Memories) */}
               <button
-                onClick={() => setActiveTab(TabType.MUSIC)}
-                className={`flex flex-col items-center justify-center p-2.5 transition-transform ${
-                  activeTab === TabType.MUSIC ? 'text-sky-500 scale-110' : 'text-slate-400 hover:text-slate-500'
+                onClick={() => setActiveTab(TabType.ALBUM)}
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform ${
+                  activeTab === TabType.ALBUM ? 'text-rose-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
                 } cursor-pointer`}
               >
-                <Music className={`w-5 h-5 ${activeTab === TabType.MUSIC ? 'fill-sky-200/50' : ''}`} />
-                <span className="text-[9px] font-bold mt-1">Music</span>
+                <Image className={`w-4.5 h-4.5 ${activeTab === TabType.ALBUM ? 'fill-rose-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Album</span>
               </button>
 
               {/* Sticky Notes */}
               <button
                 onClick={() => setActiveTab(TabType.NOTES)}
-                className={`flex flex-col items-center justify-center p-2.5 transition-transform ${
-                  activeTab === TabType.NOTES ? 'text-amber-500 scale-110' : 'text-slate-400 hover:text-slate-500'
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform ${
+                  activeTab === TabType.NOTES ? 'text-amber-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
                 } cursor-pointer`}
               >
-                <StickyNote className={`w-5 h-5 ${activeTab === TabType.NOTES ? 'fill-amber-200/50' : ''}`} />
-                <span className="text-[9px] font-bold mt-1">Notes</span>
+                <StickyNote className={`w-4.5 h-4.5 ${activeTab === TabType.NOTES ? 'fill-amber-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Notes</span>
+              </button>
+
+              {/* Music */}
+              <button
+                onClick={() => setActiveTab(TabType.MUSIC)}
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform ${
+                  activeTab === TabType.MUSIC ? 'text-sky-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
+                } cursor-pointer`}
+              >
+                <Music className={`w-4.5 h-4.5 ${activeTab === TabType.MUSIC ? 'fill-sky-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Music</span>
               </button>
 
               {/* Profile sub panel */}
               <button
                 onClick={() => setActiveTab(TabType.PROFILE)}
-                className={`flex flex-col items-center justify-center p-2.5 transition-transform ${
-                  activeTab === TabType.PROFILE ? 'text-purple-500 scale-110' : 'text-slate-400 hover:text-slate-500'
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform ${
+                  activeTab === TabType.PROFILE ? 'text-purple-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
                 } cursor-pointer`}
               >
-                <User className={`w-5 h-5 ${activeTab === TabType.PROFILE ? 'fill-purple-200/50' : ''}`} />
-                <span className="text-[9px] font-bold mt-1">Profile</span>
+                <User className={`w-4.5 h-4.5 ${activeTab === TabType.PROFILE ? 'fill-purple-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Profile</span>
+              </button>
+
+              {/* Misses */}
+              <button
+                onClick={() => setActiveTab(TabType.MISSES)}
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform ${
+                  activeTab === TabType.MISSES ? 'text-pink-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
+                } cursor-pointer`}
+              >
+                <Heart className={`w-4.5 h-4.5 ${activeTab === TabType.MISSES ? 'fill-pink-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Misses</span>
+              </button>
+
+              {/* Chat */}
+              <button
+                onClick={() => setActiveTab(TabType.CHAT)}
+                className={`flex flex-col items-center justify-center py-2 px-3 shrink-0 min-w-[48px] transition-transform relative ${
+                  activeTab === TabType.CHAT ? 'text-rose-500 scale-105 font-extrabold' : 'text-slate-400 hover:text-slate-500'
+                } cursor-pointer`}
+              >
+                <span className="absolute top-1.5 right-3 w-1.5 h-1.5 bg-rose-500 rounded-full animate-ping" />
+                <span className="absolute top-1.5 right-3 w-1.5 h-1.5 bg-rose-500 rounded-full" />
+                <MessageCircle className={`w-4.5 h-4.5 ${activeTab === TabType.CHAT ? 'fill-rose-200/50' : ''}`} />
+                <span className="text-[8px] font-black mt-1">Chat</span>
               </button>
             </div>
           </div>
